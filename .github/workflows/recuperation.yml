@@ -1,15 +1,17 @@
 name: Récupération des données produits
 
 # Lancement manuel : onglet « Actions » > ce workflow > « Run workflow ».
-# Les pays sont faits l'un après l'autre (une seule requête à la fois vers Zooplus).
+# Un lancement = un pays. Plusieurs pays peuvent tourner en même temps (sites différents),
+# mais dans un même pays les parts passent l'une après l'autre : une seule requête à la fois par site.
 # Les résultats ne restent PAS ici : ils sont envoyés dans le dépôt privé hkhillop/dogsita_final (branche « donnees »).
 on:
   workflow_dispatch:
     inputs:
       pays:
-        description: 'Pays Zooplus, séparés par des espaces (de it es uk nl pl pt be at)'
+        description: 'Pays Zooplus'
         required: true
-        default: 'it es uk nl pl pt be at'
+        type: choice
+        options: [it, es, uk, nl, pl, pt, be, at, de]
       parts:
         description: 'Nombre de parts par pays (1 part ≈ 5 h max)'
         required: true
@@ -22,8 +24,10 @@ on:
 permissions:
   contents: read
 
+run-name: Zooplus ${{ inputs.pays }}
+
 concurrency:
-  group: zooplus          # deux lancements ne tournent jamais en même temps
+  group: zooplus-${{ inputs.pays }}   # jamais deux lancements du même pays en même temps
   cancel-in-progress: false
 
 jobs:
