@@ -92,15 +92,15 @@ class Panels(HTMLParser):
 
 
 ANALYSIS_KEYS = {
-    'protein': r'(rohprotein|protein|proteine|proteína|protéines?|proteïne|białko|proteína bruta|crude protein)',
-    'fat': r'(rohfett|fettgehalt|fett|grassi|grasa|matières grasses|ruw vet|vetgehalte|tłuszcz|gordura|crude fat|fat content)',
-    'fiber': r'(rohfaser|faser|fibra|fibre|cellulose|vezel|włókno|crude fibre|crude fiber)',
-    'ash': r'(rohasche|asche|ceneri|ceniza|cendres|ruwe as|popiół|cinza|crude ash|ash)',
+    'protein': r'(rohprotein|protein|proteine|proteina|proteína|protéines?|proteïne|eiwit|białko|proteína bruta|crude protein)',
+    'fat': r'(rohfett|fettgehalt|fett|grass[ei]|materi[ae] grass[ae]|grasa|matières grasses|mati[eè]re grasse|ruw vet|vetgehalte|vet|tłuszcz|gordura|mat[ée]ria gorda|crude fat|fat content|oils and fats|\bfat)',
+    'fiber': r'(rohfaser|faser|fibra|fibre|fiber|cellulose|celstof|vezel|włókno|crude fibre|crude fiber)',
+    'ash': r'(rohasche|asche|ceneri|ceniza|cendres|ruwe as|popiół|cinza|crude ash|\bash|materia inorg[aá]nica|mat[ée]ria mineral|materie minerali|sostanze minerali|mati[eè]res? min[ée]rales?)',
     'moisture': r'(feuchtigkeit|feuchte|umidità|humedad|humidité|vocht|wilgotność|humidade|moisture)',
 }
 
 
-ANALYSIS_HEADERS = r'(analytische bestandteile|inhaltsstoffe|analytical constituents|componenti analitici|componentes anal[ií]ticos|constituants analytiques|analytische bestanddelen|sk[łl]adniki analityczne|constituintes anal[ií]ticos|analytische bestandteile)'
+ANALYSIS_HEADERS = r'(analytische bestandteile|inhaltsstoffe|analytical constituents|typical analysis|componenti analitici|costituenti analitici|valori analitici|componentes anal[ií]ticos|constituants analytiques|analytische bestanddelen|sk[łl]adniki analityczne|constituintes anal[ií]ticos|analytische bestandteile)'
 
 
 def analysis_section(text):
@@ -138,7 +138,10 @@ def parse_product(page, url):
     gtins |= set(re.findall(r'"gtin1[234]"\s*:\s*"(\d{8,14})"', flat))
     if not name:
         m = re.search(r'<meta property="og:title" content="([^"]+)"', page) or re.search(r'<title>([^<]+)</title>', page)
-        name = html.unescape(m.group(1)).split('✓')[0].strip() if m else None
+        name = re.split(r'[✓✔►|]', html.unescape(m.group(1)))[0].strip() if m else None
+    if not brand:
+        m = re.search(r'"brand"\s*:\s*\{[^{}]*"name"\s*:\s*"([^"]+)"', flat) or re.search(r'"brand(?:Name)?"\s*:\s*"([^"]+)"', flat)
+        brand = html.unescape(m.group(1)) if m else None
     attributes = {}
     for k, v in re.findall(r'"@type":"PropertyValue","name":"([^"]+)","value":(\[[^\]]*\]|"[^"]*")', flat):
         try: attributes[k.replace(' assortment', '')] = json.loads(v)
@@ -150,10 +153,14 @@ def parse_product(page, url):
     # Parfois l'analyse est écrite à la suite de la composition ou dans la description
     analysis = (parse_analysis(analysis_text) if analysis_text else {}) \
         or parse_analysis(analysis_section(composition)) or parse_analysis(analysis_section(panels.get('description', '')))
+    if not analysis:   # sinon : n'importe quel onglet qui contient un vrai titre « analyse »
+        for v in panels.values():
+            analysis = parse_analysis(analysis_section(v))
+            if analysis: break
     if not composition: return None
     if attributes.get('animal_types') not in (None, 'dog') and 'dog' not in str(attributes.get('animal_types')): return None
     return {'url': url, 'name': name, 'brand': brand, 'gtins': sorted(gtins), 'composition': composition, 'attributes': attributes,
-            'analysis': analysis, 'analysis_text': analysis_text[:1500] or None}
+            'analysis': analysis, 'analysis_text': analysis_text[:1500] or None, 'panels': sorted(panels)}
 
 
 def main():
