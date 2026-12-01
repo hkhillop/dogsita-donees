@@ -19,6 +19,10 @@ on:
         description: 'Essai rapide : nombre de fiches par part (0 = tout)'
         required: true
         default: '0'
+      attendre:
+        description: 'Attendre la fin d''une récupération du dépôt privé (ex. zooplus-de), vide = non'
+        required: false
+        default: ''
 
 run-name: Zooplus ${{ inputs.pays }}
 
@@ -31,7 +35,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  attendre:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - name: Attendre la fin de la récupération en cours
+        if: inputs.attendre != ''
+        env:
+          GH_TOKEN: ${{ secrets.DEPOT_PRIVE_TOKEN }}
+          SOURCE: ${{ inputs.attendre }}
+        run: |
+          # La dernière part (part 2) est enregistrée dans le dépôt privé quand la récupération est finie
+          while true; do
+            if gh api "repos/hkhillop/dogsita_final/commits?sha=donnees&per_page=30" --jq '.[].commit.message' | grep -q "$SOURCE (part 2)"; then
+              echo "$SOURCE est fini, on peut commencer."; break
+            fi
+            echo "$SOURCE pas encore fini, nouvelle vérification dans 5 min…"; sleep 300
+          done
+
   plan:
+    needs: attendre
     runs-on: ubuntu-latest
     outputs:
       pays: ${{ steps.p.outputs.pays }}

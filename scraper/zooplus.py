@@ -104,9 +104,13 @@ ANALYSIS_HEADERS = r'(analytische bestandteile|inhaltsstoffe|analytical constitu
 
 
 def analysis_section(text):
-    """Le texte qui suit un vrai titre « analyse » (évite de lire « protéine de pois 1 % » dans la composition)."""
-    m = re.search(ANALYSIS_HEADERS, text or '', re.I)
-    return text[m.end():m.end() + 600] if m else ''
+    """Le texte qui suit un vrai titre « analyse » (évite de lire « protéine de pois 1 % » dans la composition).
+    S'il y a plusieurs titres (ex. un rappel en haut de fiche), on garde celui qui donne le plus de valeurs."""
+    best = ''
+    for m in re.finditer(ANALYSIS_HEADERS, text or '', re.I):
+        part = text[m.end():m.end() + 600]
+        if len(parse_analysis(part)) > len(parse_analysis(best)): best = part
+    return best
 
 
 def parse_analysis(text):
