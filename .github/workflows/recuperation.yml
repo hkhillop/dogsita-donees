@@ -1,0 +1,85 @@
+name: Récupération des données produits
+
+# Lancement manuel : onglet « Actions » > ce workflow > « Run workflow ».
+# Les pays sont faits l'un après l'autre (une seule requête à la fois vers Zooplus).
+# Les résultats ne restent PAS ici : ils sont envoyés dans le dépôt privé hkhillop/dogsita_final (branche « donnees »).
+on:
+  workflow_dispatch:
+    inputs:
+      pays:
+        description: 'Pays Zooplus, séparés par des espaces (de it es uk nl pl pt be at)'
+        required: true
+        default: 'it es uk nl pl pt be at'
+      parts:
+        description: 'Nombre de parts par pays (1 part ≈ 5 h max)'
+        required: true
+        default: '3'
+      essai:
+        description: 'Essai rapide : nombre de fiches par part (0 = tout)'
+        required: true
+        default: '0'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zooplus          # deux lancements ne tournent jamais en même temps
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      taches: ${{ steps.p.outputs.taches }}
+    steps:
+      - id: p
+        env:
+          PAYS: ${{ inputs.pays }}
+          PARTS: ${{ inputs.parts }}
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_OUTPUT"
+          import json, os, re
+          ok = {'de','it','es','uk','nl','pl','pt','be','at'}
+          pays = [p for p in re.split(r'[\s,]+', os.environ['PAYS'].lower()) if p]
+          bad = [p for p in pays if p not in ok]
+          if bad: raise SystemExit(f'Pays inconnu : {bad}')
+          n = int(os.environ['PARTS'])
+          print('taches=' + json.dumps([{'pays': p, 'part': i} for p in pays for i in range(n)]))
+          EOF
+
+  recuperer:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      max-parallel: 1        # jamais deux parts en même temps
+      fail-fast: false
+      matrix:
+        tache: ${{ fromJSON(needs.plan.outputs.taches) }}
+    name: ${{ matrix.tache.pays }} part ${{ matrix.tache.part }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ouvrir le dépôt privé (branche donnees)
+        uses: actions/checkout@v4
+        with:
+          repository: hkhillop/dogsita_final
+          ref: donnees
+          token: ${{ secrets.DEPOT_PRIVE_TOKEN }}
+          path: prive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Récupérer
+        working-directory: prive
+        run: |
+          python ../scraper/zooplus.py "${{ matrix.tache.pays }}" --shard ${{ matrix.tache.part }} --shards ${{ inputs.parts }} --limit ${{ inputs.essai }}
+      - name: Envoyer les résultats dans le dépôt privé
+        if: always()
+        working-directory: prive
+        run: |
+          git config user.name "dogsita-bot"
+          git config user.email "bot@dogsita.fr"
+          git add data/eu || true
+          if git diff --cached --quiet; then echo "Rien de nouveau"; exit 0; fi
+          git commit -q -m "Données : zooplus-${{ matrix.tache.pays }} (part ${{ matrix.tache.part }})"
+          for i in 1 2 3; do git pull -q --rebase origin donnees && git push -q origin HEAD:donnees && break; sleep 5; done
