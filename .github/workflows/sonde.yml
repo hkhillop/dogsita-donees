@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       sites:
-        description: 'Sites, séparés par des espaces'
+        description: 'Sites séparés par « ; » (domaine, puis éventuellement un plan imposé et des mots de filtre)'
         required: true
-        default: 'www.fressnapf.de www.maxizoo.fr www.arcaplanet.it www.kiwoko.com www.tiendanimal.es www.petsathome.com'
+        default: 'www.fressnapf.de ; www.maxizoo.fr ; www.kiwoko.com ; www.petsathome.com'
 
 permissions:
   contents: read
@@ -25,4 +25,5 @@ jobs:
         env:
           SITES: ${{ inputs.sites }}
         run: |
-          for s in $SITES; do python scraper/sonde.py "$s" || true; echo; done
+          IFS=';' read -ra L <<< "$SITES"
+          for s in "${L[@]}"; do python scraper/sonde.py $s || true; echo; done

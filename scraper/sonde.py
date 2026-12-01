@@ -9,7 +9,7 @@ Usage : python scraper/sonde.py www.fressnapf.de [mot_url_produit ...]
 import gzip, json, re, sys, time, urllib.request
 
 UA = 'DogsitaBot/1.0 (+https://dogsita.fr ; base de compositions pour chiens ; une requete a la fois)'
-KEYWORDS = ['zusammensetzung', 'analytische bestandteile', 'composition', 'constituants analytiques', 'composizione',
+KEYWORDS = ['composici', 'anal&iacute;tic', 'analític', 'nutritional', 'zusammensetzung', 'analytische bestandteile', 'composition', 'constituants analytiques', 'composizione',
             'componenti analitici', 'composición', 'componentes analíticos', 'ingredients', 'analytical constituents',
             'typical analysis', 'gtin', 'ean']
 
@@ -38,7 +38,9 @@ def blocked(text):
 
 def main():
     domain = sys.argv[1]
-    hints = [h.lower() for h in sys.argv[2:]] or ['hund', 'chien', 'cane', 'perro', 'dog']
+    args = sys.argv[2:]
+    forced = [a for a in args if a.startswith('http')]
+    hints = [h.lower() for h in args if not h.startswith('http')] or ['hund', 'chien', 'cane', 'perro', 'dog']
     base = f'https://{domain}'
     print(f'===== {domain} =====')
     st, robots = get(base + '/robots.txt')
@@ -51,7 +53,8 @@ def main():
             print(f'--- {extra} ---\n{t[:1500]}')
     sitemaps = re.findall(r'(?im)^\s*sitemap:\s*(\S+)', robots) or [base + '/sitemap.xml']
     product_urls, seen = [], 0
-    queue = list(sitemaps)[:5]
+    queue = forced or list(sitemaps)[:5]
+    if forced: print('(plan imposé, robots lu ci-dessus)')
     while queue and seen < 8:
         sm = queue.pop(0); seen += 1
         st, t = get(sm)
@@ -82,12 +85,13 @@ def main():
                             print('  JSON-LD Product, clés :', sorted(it.keys()))
             except Exception: pass
         print('  JSON-LD types :', types)
-        low = page.lower()
+        import html as H
+        page = H.unescape(page); low = page.lower()
         for k in KEYWORDS:
             i = low.find(k)
             if i >= 0:
                 snippet = re.sub(r'<[^>]+>', ' ', page[i:i + 400]); snippet = re.sub(r'\s+', ' ', snippet)
-                print(f'  « {k} » : {snippet[:220]}')
+                print(f'  « {k} » ({low.count(k)}x) : {snippet[:300]}')
         print('  __NEXT_DATA__' if '__NEXT_DATA__' in page else '', 'window.__' if 'window.__' in page else '')
 
 
