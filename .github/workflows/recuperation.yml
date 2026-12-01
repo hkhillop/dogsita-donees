@@ -1,17 +1,16 @@
 name: Récupération des données produits
 
 # Lancement manuel : onglet « Actions » > ce workflow > « Run workflow ».
-# Un lancement = un pays. Plusieurs pays peuvent tourner en même temps (sites différents),
-# mais dans un même pays les parts passent l'une après l'autre : une seule requête à la fois par site.
+# Les pays passent l'un après l'autre, et dans un pays les parts aussi : une seule requête à la fois vers Zooplus.
+# Quand un pays est fini, le programme relance tout seul le pays suivant de la liste.
 # Les résultats ne restent PAS ici : ils sont envoyés dans le dépôt privé hkhillop/dogsita_final (branche « donnees »).
 on:
   workflow_dispatch:
     inputs:
       pays:
-        description: 'Pays Zooplus'
+        description: 'Pays Zooplus à faire, dans l''ordre, séparés par des espaces (de it es uk nl pl pt be at)'
         required: true
-        type: choice
-        options: [it, es, uk, nl, pl, pt, be, at, de]
+        default: 'it es uk nl pl pt be at'
       parts:
         description: 'Nombre de parts par pays (1 part ≈ 5 h max)'
         required: true
@@ -21,20 +20,23 @@ on:
         required: true
         default: '0'
 
-permissions:
-  contents: read
-
 run-name: Zooplus ${{ inputs.pays }}
 
+permissions:
+  contents: read
+  actions: write   # pour relancer le pays suivant
+
 concurrency:
-  group: zooplus-${{ inputs.pays }}   # jamais deux lancements du même pays en même temps
+  group: zooplus          # jamais deux lancements Zooplus en même temps
   cancel-in-progress: false
 
 jobs:
   plan:
     runs-on: ubuntu-latest
     outputs:
-      taches: ${{ steps.p.outputs.taches }}
+      pays: ${{ steps.p.outputs.pays }}
+      suite: ${{ steps.p.outputs.suite }}
+      parts: ${{ steps.p.outputs.parts }}
     steps:
       - id: p
         env:
@@ -46,9 +48,11 @@ jobs:
           ok = {'de','it','es','uk','nl','pl','pt','be','at'}
           pays = [p for p in re.split(r'[\s,]+', os.environ['PAYS'].lower()) if p]
           bad = [p for p in pays if p not in ok]
-          if bad: raise SystemExit(f'Pays inconnu : {bad}')
+          if bad or not pays: raise SystemExit(f'Pays inconnu ou vide : {bad}')
           n = int(os.environ['PARTS'])
-          print('taches=' + json.dumps([{'pays': p, 'part': i} for p in pays for i in range(n)]))
+          print('pays=' + pays[0])
+          print('suite=' + ' '.join(pays[1:]))
+          print('parts=' + json.dumps(list(range(n))))
           EOF
 
   recuperer:
@@ -59,8 +63,8 @@ jobs:
       max-parallel: 1        # jamais deux parts en même temps
       fail-fast: false
       matrix:
-        tache: ${{ fromJSON(needs.plan.outputs.taches) }}
-    name: ${{ matrix.tache.pays }} part ${{ matrix.tache.part }}
+        part: ${{ fromJSON(needs.plan.outputs.parts) }}
+    name: ${{ needs.plan.outputs.pays }} part ${{ matrix.part }}
     steps:
       - uses: actions/checkout@v4
       - name: Ouvrir le dépôt privé (branche donnees)
@@ -76,7 +80,7 @@ jobs:
       - name: Récupérer
         working-directory: prive
         run: |
-          python ../scraper/zooplus.py "${{ matrix.tache.pays }}" --shard ${{ matrix.tache.part }} --shards ${{ inputs.parts }} --limit ${{ inputs.essai }}
+          python ../scraper/zooplus.py "${{ needs.plan.outputs.pays }}" --shard ${{ matrix.part }} --shards ${{ inputs.parts }} --limit ${{ inputs.essai }}
       - name: Envoyer les résultats dans le dépôt privé
         if: always()
         working-directory: prive
@@ -85,5 +89,17 @@ jobs:
           git config user.email "bot@dogsita.fr"
           git add data/eu || true
           if git diff --cached --quiet; then echo "Rien de nouveau"; exit 0; fi
-          git commit -q -m "Données : zooplus-${{ matrix.tache.pays }} (part ${{ matrix.tache.part }})"
+          git commit -q -m "Données : zooplus-${{ needs.plan.outputs.pays }} (part ${{ matrix.part }})"
           for i in 1 2 3; do git pull -q --rebase origin donnees && git push -q origin HEAD:donnees && break; sleep 5; done
+
+  pays-suivant:
+    needs: [plan, recuperer]
+    if: always() && needs.plan.outputs.suite != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Lancer le pays suivant
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run recuperation.yml -R "${{ github.repository }}" \
+            -f pays="${{ needs.plan.outputs.suite }}" -f parts="${{ inputs.parts }}" -f essai="${{ inputs.essai }}"
