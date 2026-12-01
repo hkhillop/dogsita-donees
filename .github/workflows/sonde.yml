@@ -1,0 +1,28 @@
+name: Reconnaissance des sites
+
+# Quelques pages par site seulement, pour préparer chaque programme. Aucune donnée enregistrée.
+on:
+  workflow_dispatch:
+    inputs:
+      sites:
+        description: 'Sites, séparés par des espaces'
+        required: true
+        default: 'www.fressnapf.de www.maxizoo.fr www.arcaplanet.it www.kiwoko.com www.tiendanimal.es www.petsathome.com'
+
+permissions:
+  contents: read
+
+jobs:
+  sonde:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Reconnaissance
+        env:
+          SITES: ${{ inputs.sites }}
+        run: |
+          for s in $SITES; do python scraper/sonde.py "$s" || true; echo; done
