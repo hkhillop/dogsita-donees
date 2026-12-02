@@ -63,7 +63,8 @@ def composition_from(text):
         comp = rest[:stop.start()] if stop else rest[:1500]
         comp = re.sub(r'^\s*(ingredientes|ingredients)\s*:?\s*', '', comp.strip(), flags=re.I).strip(' :.-\n')
         if len(comp) > 25 and comp.count(',') >= 2 and '":"' not in comp[:80]:
-            score = (2 if m.group(2) else 0) + (1 if re.search(r'\d\s*%', comp[:300]) else 0)
+            score = (2 if m.group(2) else 0) + (1 if re.search(r'\d\s*%', comp[:300]) else 0) \
+                + (2 if not re.match(r'ingredient', m.group(1), re.I) else 0) - (3 if re.search(r'\b(our|their|every|benefits|recipes?)\b', comp[:200], re.I) else 0)
             if score > best_score: best, best_score = comp[:2000], score
     return best
 
