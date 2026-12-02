@@ -23,7 +23,7 @@ DOMAINS = {
     'at': 'www.zooplus.at',
 }
 # Premier niveau d'URL « chiens » selon la langue
-DOG_SEGMENTS = {'hunde', 'cani', 'cane', 'perros', 'perro', 'dogs', 'dog', 'honden', 'hond', 'psy', 'pies', 'caes', 'cao', 'chiens', 'chien'}
+DOG_SEGMENTS = {'hunde', 'hund', 'tienda_perros', 'perros_tienda', 'cani', 'cane', 'perros', 'perro', 'dogs', 'dog', 'honden', 'hond', 'psy', 'pies', 'caes', 'cao', 'chiens', 'chien'}
 # Mots qui signalent de la nourriture (aliment, friandise, complément) dans l'URL
 FOOD_WORDS = ['futter', 'snack', 'leckerli', 'kau', 'nahrungserg', 'food', 'treat', 'chew', 'supplement', 'cibo', 'crocchett',
               'umido', 'integrator', 'comida', 'pienso', 'premio', 'snacks', 'suplement', 'voer', 'snoep', 'karma', 'przysmak',
@@ -68,6 +68,8 @@ def sitemap_urls(domain):
     for u in urls:
         parts = u.split('/shop/', 1)[-1].lower().split('/')
         if parts and parts[0] in DOG_SEGMENTS and any(w in '/'.join(parts[1:-1]) for w in FOOD_WORDS):
+            out.append(u)
+        elif len(parts) == 2 and parts[0] == 'p':   # Belgique : /shop/p/<numéro>, tri fait sur la fiche
             out.append(u)
     return sorted(set(out))
 
@@ -163,6 +165,9 @@ def parse_product(page, url):
             if analysis: break
     if not composition: return None
     if attributes.get('animal_types') not in (None, 'dog') and 'dog' not in str(attributes.get('animal_types')): return None
+    if '/shop/p/' in url:   # adresse sans rubrique (Belgique) : on vérifie sur la fiche que c'est pour chien et que ça se mange
+        pt = str(attributes.get('product_type') or '')
+        if 'dog' not in str(attributes.get('animal_types')) or not (pt in ('food', 'treat') or pt.startswith('supplement')): return None
     return {'url': url, 'name': name, 'brand': brand, 'gtins': sorted(gtins), 'composition': composition, 'attributes': attributes,
             'analysis': analysis, 'analysis_text': analysis_text[:1500] or None, 'panels': sorted(panels)}
 
