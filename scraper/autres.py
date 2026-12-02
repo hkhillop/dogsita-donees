@@ -18,8 +18,10 @@ from zooplus import get, parse_analysis, analysis_section, UA, DELAY  # noqa: E4
 
 SITES = {
     'fressnapf': {'domain': 'www.fressnapf.de', 'country': 'de', 'sitemaps': ['https://www.fressnapf.de/sitemap-product.xml'],
+                  'extra': r'snack|leckerli|kau|knochen|ohr|pansen|dental|zahn|nahrungserg|ergaenzung|ergänzung|gelenk|vitamin|mineral|oel|öl|pulver|tablette|probiot|lachsöl|barf',
                   'dog': r'hund|welpe', 'food': r'futter|snack|leckerli|kau|nahrungserg|barf|diaet|diät|zahnpflege-?sticks|menue|menü|pastete|vet'},
     'maxizoo': {'domain': 'www.maxizoo.fr', 'country': 'fr', 'sitemaps': ['https://www.maxizoo.fr/sitemap-product.xml'],
+                'extra': r'friandise|snack|os-|mastication|dental|dentaire|complement|vitamine|huile|poudre|comprime|articulation|probiot|barf|biscuit|baton|oreille',
                 'dog': r'chien|chiot', 'food': r'croquette|patee|pâtée|friandise|nourriture|aliment|snack|os-a-macher|complement|barf|menu|terrine|mousse|bouchee|sachet|boite|vet'},
     'kiwoko': {'domain': 'www.kiwoko.com', 'country': 'es', 'sitemaps': ['https://www.kiwoko.com/sitemap-products_0.xml', 'https://www.kiwoko.com/sitemap-products_1.xml'],
                'dog': r'/perros/', 'food': r'comida|pienso|snack|premio|golosina|dieta|suplement|barf'},
@@ -38,8 +40,12 @@ def sitemap_urls(cfg):
         t = get(sm) or ''
         for u in re.findall(r'<loc>\s*([^<\s]+)\s*</loc>', t):
             low = html.unescape(u).lower()
-            if re.search(cfg['dog'], low) and re.search(cfg['food'], low) and not re.search(r'katze|chat-|gato|/gatos/|cat-', low):
+            other = re.search(r'katze|kitten|chat-|chaton|gato|/gatos/|cat-|vogel|oiseau|fisch|poisson|nager|rongeur|lapin|kaninchen|pferd|cheval|reptil|aquar|terrar', low)
+            if other: continue
+            if re.search(cfg['dog'], low) and re.search(cfg['food'], low):
                 urls.append(html.unescape(u))
+            elif cfg.get('extra') and re.search(cfg['extra'], low):
+                urls.append(html.unescape(u))   # friandise/complément sans le mot « chien » dans l'adresse : vérifié sur la page
     return list(dict.fromkeys(urls))
 
 
@@ -96,6 +102,10 @@ def parse(page, url, cfg):
     composition = max(comps, key=lambda c: (bool(c), ('%' in c[:300]), -len(c) if c else 0))
     analysis = next((a for a in (parse_analysis(analysis_section(t)) for t in texts) if a), {})
     if not composition: return None
+    if not re.search(cfg['dog'].replace('/', ''), url.lower()):
+        about = ((name or '') + ' ' + (desc or '') + ' ' + texts[1][:4000]).lower()
+        if not re.search(r'hund|chien|chiot|welpe|dog|perro', about) or re.search(r'f[üu]r katzen\b(?! und hund)|pour chats?\b(?! et chien)', (name or '').lower()):
+            return None   # pas pour les chiens
     return {'url': url, 'name': name, 'brand': brand, 'gtins': sorted(g for g in gtins if g.isdigit()),
             'composition': composition, 'analysis': analysis, 'country': cfg['country'], 'source': cfg['domain']}
 
