@@ -1,0 +1,73 @@
+name: Récupération des autres sites
+
+# Un groupe par entreprise (« fressnapf+maxizoo » = même groupe : l'un après l'autre).
+# Les groupes tournent en même temps (entreprises différentes), une seule requête à la fois par site.
+# Les résultats sont envoyés dans le dépôt privé hkhillop/dogsita_final (branche « donnees »).
+on:
+  workflow_dispatch:
+    inputs:
+      groupes:
+        description: 'Groupes de sites séparés par des espaces'
+        required: true
+        default: 'fressnapf+maxizoo kiwoko petsathome'
+      essai:
+        description: 'Essai rapide : nombre de fiches par site (0 = tout)'
+        required: true
+        default: '0'
+
+run-name: Autres sites ${{ inputs.groupes }}
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      groupes: ${{ steps.p.outputs.groupes }}
+    steps:
+      - id: p
+        env:
+          G: ${{ inputs.groupes }}
+        run: echo "groupes=$(python3 -c "import json,os;print(json.dumps(os.environ['G'].split()))")" >> "$GITHUB_OUTPUT"
+
+  recuperer:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        groupe: ${{ fromJSON(needs.plan.outputs.groupes) }}
+    name: ${{ matrix.groupe }}
+    concurrency:
+      group: autres-${{ matrix.groupe }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ouvrir le dépôt privé (branche donnees)
+        uses: actions/checkout@v4
+        with:
+          repository: hkhillop/dogsita_final
+          ref: donnees
+          token: ${{ secrets.DEPOT_PRIVE_TOKEN }}
+          path: prive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Récupérer
+        working-directory: prive
+        run: |
+          for site in $(echo "${{ matrix.groupe }}" | tr '+' ' '); do
+            python ../scraper/autres.py "$site" --limit ${{ inputs.essai }} --max-minutes 160 || echo "! $site arrêté"
+          done
+      - name: Envoyer les résultats dans le dépôt privé
+        if: always()
+        working-directory: prive
+        run: |
+          git config user.name "dogsita-bot"
+          git config user.email "bot@dogsita.fr"
+          git add data/eu || true
+          if git diff --cached --quiet; then echo "Rien de nouveau"; exit 0; fi
+          git commit -q -m "Données : ${{ matrix.groupe }}"
+          for i in 1 2 3; do git pull -q --rebase origin donnees && git push -q origin HEAD:donnees && break; sleep 5; done
