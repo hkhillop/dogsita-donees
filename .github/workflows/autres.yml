@@ -9,7 +9,7 @@ on:
       groupes:
         description: 'Groupes de sites séparés par des espaces'
         required: true
-        default: 'fressnapf+maxizoo kiwoko petsathome'
+        default: 'fressnapf+maxizoo kiwoko'
       essai:
         description: 'Essai rapide : nombre de fiches par site (0 = tout)'
         required: true

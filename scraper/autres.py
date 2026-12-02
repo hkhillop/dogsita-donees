@@ -7,7 +7,7 @@ robots.txt respecté, User-Agent DogsitaBot, arrêt si le site refuse. Pas de ph
 Sites :
   fressnapf  www.fressnapf.de (Allemagne)      maxizoo  www.maxizoo.fr (France, même groupe)
   kiwoko     www.kiwoko.com (Espagne ; même catalogue que Tiendanimal)
-  petsathome www.petsathome.com (Royaume-Uni)
+(Pets at Home retiré : pas de codes-barres. Arcaplanet retiré : bloque les robots.)
 
 Usage : python scraper/autres.py fressnapf [--limit 20]
 Sortie : data/eu/<site>.jsonl (une ligne par produit, reprise possible)
@@ -23,8 +23,6 @@ SITES = {
                 'dog': r'chien|chiot', 'food': r'croquette|patee|pâtée|friandise|nourriture|aliment|snack|os-a-macher|complement|barf|menu|terrine|mousse|bouchee|sachet|boite|vet'},
     'kiwoko': {'domain': 'www.kiwoko.com', 'country': 'es', 'sitemaps': ['https://www.kiwoko.com/sitemap-products_0.xml', 'https://www.kiwoko.com/sitemap-products_1.xml'],
                'dog': r'/perros/', 'food': r'comida|pienso|snack|premio|golosina|dieta|suplement|barf'},
-    'petsathome': {'domain': 'www.petsathome.com', 'country': 'uk', 'sitemaps': ['https://www.petsathome.com/product/sitemap-product-display.xml'],
-                   'dog': r'dog|puppy', 'food': r'food|treat|chew|biscuit|supplement|kibble|dentastix|jerky|meaty|pate|stick'},
 }
 
 COMPO_HEADERS = r'(zusammensetzung|composition|composición|composicion|ingredientes|ingredients|composizione)'
