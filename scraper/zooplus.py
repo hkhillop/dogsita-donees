@@ -100,7 +100,7 @@ ANALYSIS_KEYS = {
 }
 
 
-ANALYSIS_HEADERS = r'(analytische bestandteile|inhaltsstoffe|analytical constituents|typical analysis|componenti analitici|costituenti analitici|valori analitici|componentes anal[ií]ticos|constituants analytiques|analytische bestanddelen|sk[łl]adniki analityczne|constituintes anal[ií]ticos|analytische bestandteile)'
+ANALYSIS_HEADERS = r'(analytische bestandteile|composants analytiques|constituants analytiques|valeurs analytiques|analyse moyenne|analyse nutritionnelle|apports analytiques|inhaltsstoffe|analytical constituents|typical analysis|componenti analitici|costituenti analitici|valori analitici|componentes anal[ií]ticos|constituants analytiques|analytische bestanddelen|sk[łl]adniki analityczne|constituintes anal[ií]ticos|analytische bestandteile)'
 
 
 def analysis_section(text):

@@ -54,15 +54,18 @@ def plain(fragment):
 
 
 def composition_from(text):
-    for m in re.finditer(COMPO_HEADERS + r'\s*[:\-]?\s*', text, re.I):
+    """La composition : le texte après un titre « Composition », jusqu'au titre suivant.
+    On préfère un titre suivi de « : » (évite les phrases de présentation qui contiennent le mot)."""
+    best, best_score = '', -1
+    for m in re.finditer(COMPO_HEADERS + r'(\s*:)?\s*', text, re.I):
         rest = text[m.end():m.end() + 2500]
         stop = re.search(STOP_HEADERS, rest, re.I)
         comp = rest[:stop.start()] if stop else rest[:1500]
         comp = re.sub(r'^\s*(ingredientes|ingredients)\s*:?\s*', '', comp.strip(), flags=re.I).strip(' :.-\n')
-        # une vraie composition : assez longue, avec des virgules, et pas un libellé d'onglet
         if len(comp) > 25 and comp.count(',') >= 2 and '":"' not in comp[:80]:
-            return comp[:2000]
-    return ''
+            score = (2 if m.group(2) else 0) + (1 if re.search(r'\d\s*%', comp[:300]) else 0)
+            if score > best_score: best, best_score = comp[:2000], score
+    return best
 
 
 def parse(page, url, cfg):
@@ -90,7 +93,8 @@ def parse(page, url, cfg):
     body = page.split('<body', 1)[-1]
     body = re.sub(r'(?is)<(script|style|noscript|svg)[^>]*>.*?</\1>', ' ', body)
     texts = [plain(desc), plain(body)]
-    composition = next((c for c in (composition_from(t) for t in texts) if c), '')
+    comps = [composition_from(t) for t in texts]
+    composition = max(comps, key=lambda c: (bool(c), ('%' in c[:300]), -len(c) if c else 0))
     analysis = next((a for a in (parse_analysis(analysis_section(t)) for t in texts) if a), {})
     if not composition: return None
     return {'url': url, 'name': name, 'brand': brand, 'gtins': sorted(g for g in gtins if g.isdigit()),
@@ -111,11 +115,12 @@ def main():
             except Exception: pass
     seen_path = f'data/eu/{a.site}.vues.txt'   # fiches déjà ouvertes sans composition : on ne les rouvre pas
     if os.path.exists(seen_path): done |= set(open(seen_path, encoding='utf-8').read().split())
-    rp = urllib.robotparser.RobotFileParser(f'https://{cfg["domain"]}/robots.txt'); rp.read()
+    rp = urllib.robotparser.RobotFileParser()   # lu avec notre User-Agent (certains sites refusent celui de Python)
+    rp.parse((get(f'https://{cfg["domain"]}/robots.txt') or '').splitlines())
     urls = [u for u in sitemap_urls(cfg) if rp.can_fetch(UA, u)]
     todo = [u for u in urls if u not in done]
     if a.limit: todo = todo[:a.limit]
-    print(f'{cfg["domain"]} : {len(urls)} fiches chiens/nourriture, {len(urls) - len(todo)} déjà faites, {len(todo)} à récupérer.', flush=True)
+    print(f'{cfg["domain"]} : {len(urls)} fiches chiens/nourriture, {sum(u in done for u in urls)} déjà vues, {len(todo)} à récupérer maintenant.', flush=True)
     saved = 0
     with open(out_path, 'a', encoding='utf-8') as f, open(seen_path, 'a', encoding='utf-8') as fs:
         for i, u in enumerate(todo, 1):
